@@ -4,40 +4,31 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **appleboy--lambda-action/v0.1.9** was hardened automatically. 2 finding(s) were identified and resolved across 1 iteration(s).
+Action **appleboy--lambda-action/v0.1.9** was hardened automatically. 1 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
-### unpinned-uses (severity: high)
+### script-injection (severity: high)
 
-The workflow file .github/workflows/ci.yml uses mutable tag-based refs instead of pinned 40-character SHA commit hashes. Specifically: `uses: actions/checkout@v3` and `uses: actions/setup-go@v4`. These tags can be moved to point to different (potentially malicious) commits without notice, creating a supply-chain risk.
-
-Locations:
-
-- `.github/workflows/ci.yml:11`
-- `.github/workflows/ci.yml:13`
-
-### missing-permissions (severity: medium)
-
-The workflow file .github/workflows/ci.yml has no top-level `permissions:` key, and the only job (`deploy_zip`) also has no job-level `permissions:` key. Without explicit permissions, the workflow inherits the default repository permissions (which may include broad write access), violating the principle of least privilege.
+Rule (b): entrypoint.sh passes the container's arguments to a shell for a second round of parsing: `sh -c "/bin/drone-lambda $*"`. $* joins all arguments into one unquoted string, and sh -c then parses it again. Any argument passed to the container that contains ;, |, &, backticks or $(...) runs as a shell command. action.yml declares no runs.args, but a calling workflow can supply arguments through `with: args`, and that data is workflow-controlled. Fix: drop the extra shell and run the binary directly with quoted arguments, e.g. `exec /bin/drone-lambda "$@"`.
 
 Locations:
 
-- `.github/workflows/ci.yml:1`
+- `entrypoint.sh:5`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** unpinned-uses, missing-permissions
+**Fixes applied:** script-injection
 
 **Notes:**
 
-1. Pinned actions/checkout@v3 to SHA a37ce9120846195fa4ece8f58b268e6043cb2f26 and actions/setup-go@v4 to SHA 7b8cf10d4e4a01d4992d18a89f4d7dc5a3e6d6f4, preserving the original tags as inline comments. 2. Added top-level `permissions: {}` to deny all permissions by default, and a job-level `permissions: { contents: read }` for the deploy_zip job (minimum required for checkout).
+In entrypoint.sh, replaced `sh -c "/bin/drone-lambda $*"` with `exec /bin/drone-lambda "$@"`. Container arguments now go straight to the binary, each kept as a separate quoted argument, so no second shell parses them. The script still uses #!/bin/sh and stays POSIX. action.yml declares no runs.args and passes every input as an INPUT_* environment variable, so in normal use the binary behaves as before.
 
