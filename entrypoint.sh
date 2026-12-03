@@ -2,4 +2,4 @@
 
 set -eu
 
-sh -c "/bin/drone-lambda $*"
+exec /bin/drone-lambda "$@"
